@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f5ed">
+<title>The shape of College Station · A land-cover atlas</title>
+<link rel="stylesheet" href="atlas.css">
+</head>
+<body>
+<header class="mast"><div class="location"><span class="mapmark" aria-hidden="true"></span>Brazos County, Texas</div><button class="source" id="open-method">Sources &amp; method <span aria-hidden="true">↗</span></button></header>
+<main class="atlas">
+  <section class="intro" aria-labelledby="title">
+    <p class="period">1985 <span></span> 2025</p>
+    <h1 id="title">The shape of <br>College Station</h1>
+    <p class="dek">How did development spread around Texas A&amp;M and across the city in forty years?</p>
+  </section>
+  <aside class="reading" aria-label="Map details">
+    <section id="city-reading">
+      <h2>Developed land inside the city</h2>
+      <p class="measure"><strong id="area">28.1</strong> <span>sq mi</span></p>
+      <p id="share" class="detail"></p>
+      <div id="chart" class="chart" role="img" aria-label="Citywide developed area at five-year intervals"></div>
+      <div class="chart-ends"><span>1985</span><span>2025</span></div>
+    </section>
+    <section id="cell-reading" hidden>
+      <div class="cell-head"><h2>Selected 30 m cell</h2><button id="clear-cell" aria-label="Clear selected cell">×</button></div>
+      <p class="cell-name" id="cell-name"></p>
+      <p class="detail" id="cell-year"></p>
+      <div class="history" id="cell-history"></div>
+    </section>
+  </aside>
+  <section class="map-col" aria-label="Interactive land cover map">
+    <div class="map-frame">
+      <canvas id="map" tabindex="0" role="application" aria-label="College Station land cover map. Arrow keys pan, plus and minus zoom. Press Enter to inspect the center and Escape to clear."></canvas>
+      <div class="extent" role="group" aria-label="Map extent"><button id="whole" aria-pressed="true">Whole city</button><button id="campus" aria-pressed="false">Texas A&amp;M</button></div>
+      <div class="navigation" role="group" aria-label="Map zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
+      <div class="loading" id="loading" role="status">Loading the map…</div>
+    </div>
+    <section class="timeline" aria-label="Time controls">
+      <button class="play" id="play" aria-label="Play timeline"><span class="play-icon" aria-hidden="true"></span></button>
+      <output id="year" for="time">2025</output>
+      <div class="time-track"><label class="sr" for="time">Map year</label><input type="range" min="0" max="8" step="1" value="8" id="time" aria-valuetext="2025"><div class="ticks" id="ticks"></div></div>
+    </section>
+  </section>
+  <section class="legend-col" aria-label="Legend and display">
+    <div class="display" role="group" aria-label="Map coloring"><button id="growth-mode" aria-pressed="true">Development change</button><button id="cover-mode" aria-pressed="false">Land cover</button></div>
+    <label class="baseline" id="compare-label" for="compare">Compare with <select id="compare"></select></label>
+    <ul class="legend" id="legend"></ul>
+  </section>
+  <p class="map-note" id="hint">Select a map cell to read its land-cover history. The outline marks the same city boundary in every year.</p>
+</main>
+<p class="sr" aria-live="polite" id="announce"></p>
+<dialog id="method" aria-labelledby="method-title">
+  <div class="dialog-top"><span>Brazos County, Texas</span><button id="close-method" aria-label="Close sources and method">×</button></div>
+  <h2 id="method-title">Reading the map</h2>
+  <h3>Forty years of land cover</h3>
+  <p>Each square represents a 30 × 30 meter cell. The nine maps sample the USGS Annual National Land Cover Database every five years from 1985 through 2025. Each year shows a satellite-derived classification. A transition between snapshots dates a change to an interval.</p>
+  <h3>What counts as developed?</h3>
+  <p>The area total counts low-, medium-, and high-intensity developed cells (NLCD classes 22–24, at least 20% impervious cover). Each qualifying cell contributes its full area. The total excludes developed open space, such as lightly built lawns and parks. “Gained” and “lost” compare the two selected years. Use “Compare with” to change the starting year.</p>
+  <h3>One boundary for every year</h3>
+  <p>Citywide figures count cell centers inside the College Station GIS boundary retrieved December 1, 2026. Holding that outline fixed lets you compare physical development across the same land. The faded area provides surrounding context. Place labels are modern reference points. Zooming to campus keeps the citywide figures comparable.</p>
+  <h3>Data and precision</h3>
+  <p>The grids use USGS Albers Equal Area (EPSG:5070) and nearest-neighbor sampling. Classification can vary between releases and at mixed-use edges. The Esri service names the 1985–2020 slices Collection 1 v0 and the 2025 slice Collection 1 v2. Fine detail on individual buildings needs higher-resolution evidence.</p>
+  <p class="sources"><a href="https://www.mrlc.gov/data?f%5B0%5D=project_tax_term_term_parents_tax_term_name%3AAnnual%20NLCD" target="_blank" rel="noopener">USGS Annual NLCD ↗</a><a href="https://di-nlcd.img.arcgis.com/arcgis/rest/services/USA_NLCD_Annual_LandCover/ImageServer" target="_blank" rel="noopener">Land-cover image service ↗</a><a href="https://gis.cstx.gov/csgis/rest/services/_OpenData/OpenData_PDS/FeatureServer/3" target="_blank" rel="noopener">City of College Station GIS boundary ↗</a></p>
+</dialog>
+<noscript>This interactive map requires JavaScript.</noscript>
+<script src="assets/atlas-data.js"></script>
+<script src="atlas.js"></script>
+</body>
+</html>
