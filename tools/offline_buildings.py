@@ -18,9 +18,14 @@ def bundle(output):
     scripts = re.findall(r'<script src="([^"]+)"', html)
     styles = re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
     fonts = [f.relative_to(ROOT).as_posix() for pattern in ("*.ttf", "*-license.txt") for f in (ROOT / "assets").glob(pattern)]
-    recent = [f.relative_to(ROOT).as_posix() for f in sorted((ROOT/"buildings/recent").glob("*.webp"))]
-    flights = [f.relative_to(ROOT).as_posix() for f in sorted((ROOT/"buildings/flights").glob("*/*.webp"))]
-    files = ["index.html", *styles, *scripts, *fonts, *photos, *rasters, *recent, *flights]
+    recent = json.loads((ROOT / "city/recent.js").read_text().split("=", 1)[1].strip().rstrip(";"))
+    municipal = json.loads((ROOT / "city/flights.js").read_text().split("=", 1)[1].strip().rstrip(";"))
+    photos.extend([recent["overview"], recent["campus"]])
+    rasters.extend(f"buildings/recent/{x}-{y}.webp" for x, y in recent["keys"])
+    for flight in municipal:
+        photos.extend([flight["overview"], flight["campus"]])
+        rasters.extend(f"{flight['tileDir']}{x}-{y}.webp" for x, y in flight["keys"])
+    files = ["index.html", *styles, *scripts, *fonts, *photos, *rasters]
     for name in files:
         if not (ROOT / name).is_file():
             raise FileNotFoundError(name)

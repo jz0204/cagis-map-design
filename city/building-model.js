@@ -54,7 +54,16 @@ function roofImagery(data, redraw) {
     if (campus && intersects(b.box,...data.campusBox)) paint(ctx,b,campus);
     for (let x=x0; x<=x1; x++) for (let y=y0; y<=y1; y++) paint(ctx,b,visible.get(x+','+y));
   }
-  return {prepare,fill};
+  function ground(ctx,alpha) {
+    ctx.save();ctx.globalAlpha=alpha;
+    // Draw one composite for each area so overlapping zoom levels keep the same opacity.
+    for (const entry of [overview,campus,...visible.values()].filter(e=>e?.img.naturalWidth)) {
+      ctx.fillStyle='#e9ece4';ctx.globalAlpha=1;ctx.fillRect(entry.x,entry.y,entry.w,entry.h);
+      ctx.globalAlpha=alpha;ctx.drawImage(entry.img,entry.x,entry.y,entry.w,entry.h);
+    }
+    ctx.restore();
+  }
+  return {prepare,fill,ground};
 }
 
 function wallOrientation(lines) {

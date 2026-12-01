@@ -1,5 +1,5 @@
 /* The city basemap and simulation share the footprint atlas's local Web Mercator coordinates. */
-function cityLayers(data, land, pathFor, drawSoon) {
+function cityLayers(data, land, pathFor, drawSoon, drawPlan) {
   const ground=campusGround(window.CAMPUS_GROUND,pathFor);
   const roadPaths=Array.from({length:5},()=>new Path2D());
   const streetLabels=[];
@@ -66,7 +66,7 @@ function cityLayers(data, land, pathFor, drawSoon) {
     if(!im?.naturalWidth)return;
     ctx.imageSmoothingEnabled=false;ctx.drawImage(im,0,0,26000,22400);ctx.imageSmoothingEnabled=true;
   }
-  function scenario(ctx,state){
+  function scenario(ctx,state,z){
     if(state.year<2027||!modelPixels)return;
     const key=state.year+'/'+state.pace;
     if(modelKey!==key){
@@ -79,7 +79,8 @@ function cityLayers(data, land, pathFor, drawSoon) {
       }
       c.putImageData(result,0,0);modelKey=key;
     }
-    ctx.imageSmoothingEnabled=false;ctx.drawImage(model,0,0,26000,22400);ctx.imageSmoothingEnabled=true;
+    ctx.globalAlpha=state.forms&&z>.13?.42:1;
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(model,0,0,26000,22400);ctx.imageSmoothingEnabled=true;ctx.globalAlpha=1;
   }
   const sample=document.createElement('canvas');sample.width=sample.height=1;
   const sampler=sample.getContext('2d',{willReadFrequently:true});
@@ -111,7 +112,8 @@ function cityLayers(data, land, pathFor, drawSoon) {
         ctx.strokeStyle='#368378';ctx.lineWidth=.9/z;ctx.stroke(shape);
       }
     }
-    ground.terrain(ctx,state,z);observedChange(ctx,state);scenario(ctx,state);
+    ground.terrain(ctx,state,z);if(state.future&&state.plan)drawPlan(ctx,state,z,box);
+    observedChange(ctx,state);scenario(ctx,state,z);
     ctx.lineCap='round';ctx.lineJoin='round';
     ctx.globalAlpha=state.year<1985?.42:1;
     const widths=[6,8,11,15,21].map((m,i)=>Math.min(55,Math.max([.68,1.0,1.5,2.1,2.7][i],m*z)));

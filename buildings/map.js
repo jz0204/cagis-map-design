@@ -7,7 +7,7 @@
     [1939,'Before 1940','#873e4c'],[1969,'1940–69','#a95039'],[1989,'1970–89','#c17c36'],
     [2009,'1990–2009','#6b7640'],[2026,'2010–26','#20696f'],[0,'Undated','#959589']
   ];
-  const state={mode:'buildings',year:2026,future:false,pace:1,tilt:false,materials:true,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:surveys.length-1,split:.5,overlay:false};
+  const state={mode:'buildings',year:2026,future:false,forms:true,plan:false,groundPhoto:true,pace:1,tilt:false,materials:true,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:surveys.length-1,split:.5,overlay:false};
   const camera={x:0,y:0,z:.03,w:1,h:1,min:.01,max:4.2};
   const grid=new Map(), grouped=new Map(), counts=new Map();
   const pointers=new Map();
@@ -57,7 +57,9 @@
   const named=buildings.filter(b=>b.name).sort((a,b)=>a.name.localeCompare(b.name));
   const names=new Map();
   for(const b of named)if(!names.has(b.name.toLowerCase()))names.set(b.name.toLowerCase(),b);
-  const landscape=cityLayers(window.CITY_GEO,window.CITY_LAND,pathFor,drawSoon);
+  let futureModel;
+  function scenario(){return futureModel ||= cityFuture(window.CITY_FUTURE,pathFor,bounds);}
+  const landscape=cityLayers(window.CITY_GEO,window.CITY_LAND,pathFor,drawSoon,(c,s,z,box)=>scenario().tint(c,s,z,box));
   const landmarkPlaces=d.places.map(([name,x,y])=>({name,x,y,type:'Landmark',major:true}));
   for(const [name,lon,lat,type] of [['Bryan',-96.37,30.668,'City'],['Northgate',-96.3467,30.6198,'Neighborhood']]){
     const x=6378137*lon*Math.PI/180-d.origin[0],y=d.origin[1]-6378137*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
@@ -122,7 +124,7 @@
     if(animating)return;animating=true;
     requestAnimationFrame(()=>{animating=false;draw();});
   }
-  function visible(b){return b.year ? b.year<=state.year : state.undated;}
+  function visible(b){if(b.projected)return scenario().included(b,state);return b.year ? b.year<=state.year : state.undated;}
   function toMap(){
     ctx.translate(camera.w/2-camera.x*camera.z,camera.h/2-camera.y*camera.z*pitch());ctx.scale(camera.z,camera.z*pitch());
   }
@@ -140,6 +142,7 @@
     return state.materials&&!state.age&&state.year>=2024&&(!b.year||b.year<=2024)&&camera.z>=.13;
   }
   function roof(b){
+    if(b.projected){scenario().roof(ctx,b,camera.z);return;}
     ctx.fillStyle=roofColor(b);ctx.fill(b.path,'evenodd');
     if(hasRoofPhoto(b))roofPhotos.fill(ctx,b);
     if(camera.z>.27){
@@ -170,11 +173,12 @@
           if(camera.z<.08){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.35/camera.z;ctx.stroke(g.path);}
         }
       }
+      if(!photo&&state.future&&state.forms)scenario().small(ctx,state,camera.z);
       if(!pitched)return;
     }
     const region=viewBox();region[3]+=pitched?maxRise:0;
     const items=[...nearby(region)].map(i=>buildings[i]).filter(b=>photo||visible(b));
-    if(!photo&&state.materials&&!state.age&&state.year>=2024&&camera.z>=.13)roofPhotos.prepare(region,camera.z);
+    if(!photo&&state.future&&state.forms)items.push(...scenario().visible(region,state));
     if(pitched){items.sort((a,b)=>a.box[3]-b.box[3]);if(camera.z>=.13)shadows(items);}
     for(const b of items){
       if(photo){ctx.lineWidth=1.1/camera.z;ctx.strokeStyle='#ffdf8c';ctx.stroke(b.path);}
@@ -183,12 +187,19 @@
     }
   }
   function builtMap(){
-    ctx.save();toMap();landscape.base(ctx,state,camera,parks,city,viewBox());
+    const box=viewBox(),ground=state.future&&state.groundPhoto&&camera.z>=.22;
+    ctx.save();toMap();
+    if(ground||(state.materials&&!state.age&&state.year>=2024&&camera.z>=.13)){
+      const region=box.slice();if(pitch()<1)region[3]+=maxRise;
+      roofPhotos.prepare(region,camera.z);if(ground)roofPhotos.ground(ctx,.42);
+    }
+    landscape.base(ctx,state,camera,parks,city,box);
+    if(state.future&&state.plan)scenario().corridors(ctx,camera.z,box);
     outlines(false);ctx.restore();
   }
   function pin(){
-    const b=state.selected;
-    if(state.feature){
+    const b=state.selected||(state.mode==='buildings'?state.feature?.building:null);
+    if(state.feature&&!state.feature.building){
       const [x,y]=screen(state.feature.x,state.feature.y);ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);
       ctx.fillStyle='#087d72';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
     }
@@ -316,7 +327,7 @@
       surveys[i].year===1940?'Mark Zarfoss / City GIS':surveys[i].legacyId==null?'College Station GIS':'Texas Geographic Information Office');
     const localNote=coverage+[...new Set(sourceLabels)].join(' / ');
     const vb=viewBox();
-    if(camera.z<=.16||!$('native-detail').checked||!navigator.onLine||location.protocol==='file:'&&window.ATLAS_TILES){
+    if(camera.z<=.16||!$('native-detail').checked||!navigator.onLine){
       activeDetail.clear();$('resolution').textContent=localNote;return;
     }
     $('resolution').textContent=coverage+'Retrieving source imagery…';
@@ -382,9 +393,18 @@
       $('feature-type').textContent=f.type;$('building-name').textContent=f.name;
       $('building-date').textContent=f.type==='Address'?'Municipal address point':f.type==='Street'?'Current street alignment':'Mapped location';
       $('building-source').textContent=f.type==='Street'?'The selected street is highlighted on the street map.':'';
-      if(f.type==='Scenario cell'){
+      if(f.type==='Illustrative building'){
+        $('building-date').textContent='Scenario year '+f.year+' · '+f.building.meters.toFixed(1)+' m assumed height';
+        $('building-source').textContent='2021 plan · '+f.building.plan+'. This footprint and height use a local building of similar form as a reference.';
+      }else if(f.type==='Thoroughfare plan'){
+        $('building-date').textContent=f.isNew?'Proposed alignment':'Future classification on an existing alignment';
+        $('building-source').textContent='City Thoroughfare Plan. The mapped alignment has no construction year in the scenario.';
+      }else if(f.type==='Plan designation'){
+        $('building-date').textContent='2021 Comprehensive Plan';
+        $('building-source').textContent='Future land use and character designation at this location.';
+      }else if(f.type==='Scenario cell'){
         $('building-date').textContent='Modeled development in '+f.year;
-        $('building-source').textContent='30 m land cell · '+['half the recent rate','recent rate','1.5× the recent rate'][state.pace]+'. Location and year are conditional.';
+        $('building-source').textContent='30 m land cell · '+['half the recent rate','recent rate','1.5× the recent rate'][state.pace]+'. '+(scenario().designation(hitCtx,f.x,f.y)||'At the plan-area boundary')+' · 2021 plan.';
       }else if(f.type==='Land-cover change'){
         $('building-date').textContent=f.from+'–'+f.to+' observations';
         $('building-source').textContent='USGS land cover · 30 m cell. Developed classes represent low-, medium- and high-intensity development.';
@@ -410,6 +430,7 @@
     $('time').min=future?2026:minYear;$('time').max=future?2040:2026;$('time').value=state.year;
     $('time').setAttribute('aria-valuetext',state.year+(future?', growth scenario':', historical view'));
     $('undated').checked=state.undated;$('undated').disabled=future;$('pace-label').hidden=!future;
+    $('growth-focus').hidden=!future;$('future-layers').hidden=!future;$('plan-key').hidden=!state.plan;
     $('change-layer').disabled=future;$('pace').value=state.pace;
     const timeline=future?[2026,2030,2035,2040]:[minYear,1925,1960,1995,2026];
     if($('ticks').dataset.mode!==String(future)){
@@ -423,7 +444,7 @@
     if(future){
       const cells=window.CITY_LAND.counts[state.pace][state.year-2027]||0;
       $('count-title').textContent='Modeled new land';$('count').textContent=(cells*.0009).toFixed(2)+' km²';
-      $('count-note').textContent='';
+      $('count-note').textContent=' · '+number(scenario().count(state))+' illustrative buildings';
     }else{
       let n=0;for(const [yr,total] of counts)if(yr>0&&yr<=state.year)n+=total;
       const present=state.year===2026&&state.undated, surfaceYear=1985+5*Math.floor((Math.min(state.year,2025)-1985)/5);
@@ -433,7 +454,9 @@
     updateDetails(photo);drawSoon();
   }
   function setMode(mode){
-    stop();state.mode=mode;activeDetail.clear();update();
+    stop();state.mode=mode;activeDetail.clear();
+    if(mode==='photos'&&['Illustrative building','Plan designation','Thoroughfare plan','Scenario cell'].includes(state.feature?.type))state.feature=null;
+    update();
     if(mode!=='photos')loaded.clear();
     if(state.preset==='custom'){constrain();cameraChanged();}else setPreset(state.preset);
   }
@@ -449,6 +472,10 @@
     update();
   }
   function refreshCell(){
+    if(state.feature?.building){
+      const b=state.feature.building;state.feature=scenario().included(b,state)?scenario().feature(b,state):null;
+    }
+    if(['Plan designation','Thoroughfare plan'].includes(state.feature?.type)&&(!state.future||!state.plan))state.feature=null;
     if(['Scenario cell','Land-cover change'].includes(state.feature?.type)){
       state.feature=landscape.cellAt(state.feature.x,state.feature.y,state);
     }
@@ -480,7 +507,9 @@
   function pick(sx,sy){
     if(state.mode==='photos'&&!state.overlay)return;
     const [x,y]=world(sx,sy),pad=6/camera.z,pitched=pitch()<1;
-    const candidates=[...nearby([x-pad,y-pad,x+pad,y+pad+(pitched?maxRise:0)])].map(i=>buildings[i]);
+    const region=[x-pad,y-pad,x+pad,y+pad+(pitched?maxRise:0)];
+    const candidates=[...nearby(region)].map(i=>buildings[i]);
+    if(state.mode==='buildings'&&state.future&&state.forms)candidates.push(...scenario().visible(region,state));
     if(pitched)candidates.sort((a,b)=>b.box[3]-a.box[3]);
     let best=null,dist=Infinity;
     for(const b of candidates){
@@ -490,8 +519,16 @@
       const dx=(b.box[0]+b.box[2])/2-x,dy=((b.box[1]+b.box[3])/2-roofY)*pitch(),dd=Math.hypot(dx,dy);
       if(camera.z>=.13&&dd<dist&&dd<=pad){dist=dd;best=b;}
     }
+    if(best?.projected){
+      stop();state.selected=null;state.feature=scenario().feature(best,state);
+      if(camera.z<.16)focusBuilding(best);update();return;
+    }
     if(!best&&state.mode==='buildings'){
-      let site=landscape.cellAt(x,y,state)||landscape.at(x,y,state,camera.z);
+      let site=(state.future&&state.plan?scenario().corridorAt(hitCtx,x,y,camera.z):null)||landscape.cellAt(x,y,state)||landscape.at(x,y,state,camera.z);
+      if(!site&&state.future&&state.plan){
+        const name=scenario().designation(hitCtx,x,y);
+        if(name)site={type:'Plan designation',x,y,name};
+      }
       if(!site){
         let nearest=13;
         for(const p of [...landmarkPlaces,...landscape.places]){
@@ -620,6 +657,16 @@
   }
   $('layers-btn').onclick=()=>toggleLayers($('layers').hidden);$('close-layers').onclick=()=>toggleLayers(false);
   $('history-tab').onclick=()=>timeline(false);$('scenario-tab').onclick=()=>timeline(true);
+  $('future-ground').onchange=e=>{state.groundPhoto=e.target.checked;drawSoon();};
+  $('plan-layer').onchange=e=>{state.plan=e.target.checked;refreshCell();update();};
+  $('future-forms').onchange=e=>{state.forms=e.target.checked;refreshCell();update();};
+  $('growth-focus').onclick=()=>{
+    stop();state.tilt=true;state.forms=true;$('future-forms').checked=true;
+    state.feature=null;state.selected=null;
+    if(state.year===2026)setYear(2035);
+    const [x,y]=scenario().focus;
+    fitBox([x-590,y-480,x+590,y+480]);update();
+  };
   $('pace').onchange=e=>{state.pace=Number(e.target.value);refreshCell();update();};
   $('perspective').onclick=()=>{
     if(state.mode==='photos'){state.tilt=true;setMode('buildings');return;}

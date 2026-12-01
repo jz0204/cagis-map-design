@@ -19,3 +19,7 @@
 #change-key{margin-left:auto;display:inline-flex;align-items:center;gap:9px;color:#dee9dd}#change-key span{white-space:nowrap}#change-key span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;background:#d18560}#change-key span+span::before{background:#69aaa6}@media(max-width:650px){#change-key{margin-left:0;font-size:10px;gap:7px}}
 
 .flight-notes{display:flex;align-items:baseline;gap:8px;justify-content:space-between}.flight-notes #flight-area{font-size:11px;color:#ffe7a6;text-decoration:underline;white-space:nowrap}.layers{max-height:calc(100dvh - 130px);overflow:auto}
+
+#future-layers{border-top:1px solid #cbd6c9;margin-top:5px;padding-top:4px}#plan-key{padding:2px 0 5px}.residential{background:#d0ad69}.center{background:#967db0}.civic{background:#b48278}.open-land{background:#78a67b}.focus-growth{color:#f2e6fd;text-decoration:underline;text-underline-offset:2px;white-space:nowrap;font-size:11px;padding:1px 2px}.dock.scenario .dock-notes{row-gap:5px}.dock.scenario #pace-label{margin-left:auto}.dock.scenario .focus-growth{margin-left:4px}
+
+.layer-guide .new-road,.layer-guide .planned-road{width:14px;height:0;border-top:2px dashed #544278;border-radius:0}.layer-guide .planned-road{border-color:#9d5832}
