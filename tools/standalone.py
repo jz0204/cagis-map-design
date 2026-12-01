@@ -33,6 +33,11 @@ def bundle(output, page):
                                for size in ("overview", "campus")})
             js += "\nconst surveyImages=" + json.dumps(images, separators=(",", ":")) + ";"
             js += "\nwindow.SURVEYS.forEach((s,i)=>Object.assign(s,surveyImages[i]));"
+        if file.name == "recent.js":
+            for size in ("overview", "campus"):
+                img = data_url(ROOT / "buildings/recent" / (size+".webp"), "image/webp")
+                js += "\nwindow.RECENT_IMAGERY."+size+"="+json.dumps(img)+";"
+            js += "\nwindow.RECENT_IMAGERY.compact=true;"
         if file.name == "tiles.js":
             # The compact edition fetches deep zooms from the original imagery service.
             # The site and the complete offline ZIP use their local tile pyramid.

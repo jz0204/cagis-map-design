@@ -7,8 +7,8 @@
     [1939,'Before 1940','#873e4c'],[1969,'1940–69','#a95039'],[1989,'1970–89','#c17c36'],
     [2009,'1990–2009','#6b7640'],[2026,'2010–26','#20696f'],[0,'Undated','#959589']
   ];
-  const state={mode:'buildings',year:2026,future:false,pace:1,tilt:false,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:5,split:.5,overlay:false};
-  const camera={x:0,y:0,z:.03,w:1,h:1,min:.01,max:2.8};
+  const state={mode:'buildings',year:2026,future:false,pace:1,tilt:false,materials:true,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:5,split:.5,overlay:false};
+  const camera={x:0,y:0,z:.03,w:1,h:1,min:.01,max:4.2};
   const grid=new Map(), grouped=new Map(), counts=new Map();
   const pointers=new Map();
   const loaded=new Map(), detailCache=new Map(), activeDetail=new Map();
@@ -46,11 +46,14 @@
     }
     if(!grouped.has(year))grouped.set(year,{path:new Path2D(),era});
     grouped.get(year).path.addPath(path);counts.set(year,(counts.get(year)||0)+1);
-    const stories=window.CITY_GEO.floors[id]||0;
-    return {id,year,source,type:d.types[type],name,path,box,era,lines,stories};
+    const stories=window.CITY_GEO.floors[id]||0, measurement=window.BUILDING_HEIGHTS[id]||0;
+    const meters=measurement?Math.abs(measurement)/10:3.2*(stories||1);
+    return {id,year,source,type:d.types[type],name,path,box,era,lines,stories,measurement,meters,winding:wallOrientation(lines)};
   });
   // Drop the inventory rows after compiling paths and indexing their coordinate rings.
   d.buildings=null;
+  const roofPhotos=roofImagery(window.RECENT_IMAGERY,drawSoon);
+  const maxRise=Math.ceil(buildings.reduce((h,b)=>Math.max(h,b.meters),0)*1.3);
   const named=buildings.filter(b=>b.name).sort((a,b)=>a.name.localeCompare(b.name));
   const names=new Map();
   for(const b of named)if(!names.has(b.name.toLowerCase()))names.set(b.name.toLowerCase(),b);
@@ -128,20 +131,30 @@
   }
   function rise(b){
     // Web Mercator map units are larger than ground meters at this latitude.
-    return (b.stories||1)*3.2/.86*Math.sqrt(1-pitch()**2)/pitch();
+    return b.meters/.86*Math.sqrt(1-pitch()**2)/pitch();
+  }
+  function hasRoofPhoto(b){
+    return state.materials&&!state.age&&state.year>=2024&&(!b.year||b.year<=2024)&&camera.z>=.13;
+  }
+  function roof(b){
+    ctx.fillStyle=roofColor(b);ctx.fill(b.path,'evenodd');
+    if(hasRoofPhoto(b))roofPhotos.fill(ctx,b);
+    if(camera.z>.27){
+      const recent=state.change&&!state.future&&b.year>state.year-5;
+      ctx.lineWidth=(recent?1.35:.65)/camera.z;ctx.strokeStyle=recent?'#b75835':'#4d514859';ctx.stroke(b.path);
+    }
   }
   function modelBlock(b){
     const dz=rise(b);
-    ctx.lineWidth=.45/camera.z;
-    for(const ring of b.lines){
-      for(let i=0;i<ring.length;i+=2){
-        const j=(i+2)%ring.length,x=ring[i],y=ring[i+1],nx=ring[j],ny=ring[j+1];
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(nx,ny);ctx.lineTo(nx,ny-dz);ctx.lineTo(x,y-dz);ctx.closePath();
-        ctx.fillStyle=(nx>x)?'#927f6e':'#aa9984';ctx.fill();
-      }
+    buildingWalls(ctx,b,dz,camera.z);
+    ctx.save();ctx.translate(0,-dz);roof(b);ctx.restore();
+  }
+  function shadows(items){
+    ctx.fillStyle='rgba(57,54,56,.17)';
+    for(const b of items){
+      const h=b.meters/.86;
+      ctx.save();ctx.translate(h*.48,h*.30);ctx.fill(b.path,'evenodd');ctx.restore();
     }
-    ctx.save();ctx.translate(0,-dz);ctx.fillStyle=roofColor(b);ctx.fill(b.path,'evenodd');
-    ctx.strokeStyle='#796f604f';ctx.stroke(b.path);ctx.restore();
   }
   function outlines(photo){
     const pitched=state.tilt&&!photo;
@@ -156,16 +169,14 @@
       }
       if(!pitched)return;
     }
-    const region=viewBox();region[3]+=140;
+    const region=viewBox();region[3]+=pitched?maxRise:0;
     const items=[...nearby(region)].map(i=>buildings[i]).filter(b=>photo||visible(b));
-    if(pitched)items.sort((a,b)=>a.box[3]-b.box[3]);
+    if(!photo&&state.materials&&!state.age&&state.year>=2024&&camera.z>=.13)roofPhotos.prepare(region,camera.z);
+    if(pitched){items.sort((a,b)=>a.box[3]-b.box[3]);if(camera.z>=.13)shadows(items);}
     for(const b of items){
       if(photo){ctx.lineWidth=1.1/camera.z;ctx.strokeStyle='#ffdf8c';ctx.stroke(b.path);}
       else if(pitched&&(camera.z>=.13||rise(b)*camera.z*pitch()>1.4))modelBlock(b);
-      else if(camera.z>=.13){
-        ctx.fillStyle=roofColor(b);ctx.fill(b.path,'evenodd');
-        if(camera.z>.35){ctx.lineWidth=.7/camera.z;ctx.strokeStyle='#817e705f';ctx.stroke(b.path);}
-      }
+      else if(camera.z>=.13)roof(b);
     }
   }
   function builtMap(){
@@ -332,9 +343,12 @@
       $('feature-type').textContent=b.source==='T'?'Texas A&M building':'Building footprint';
       $('building-name').textContent=b.name||b.type;
       $('building-date').textContent=b.year?(b.source==='T'?'University record · ':'Parcel estimate · ')+b.year:'Construction year unknown';
-      const height=b.stories?b.stories+(b.stories===1?' reported story.':' reported stories.'):'Story count unavailable. The model shows one level.';
+      const storyText=b.stories?b.stories+(b.stories===1?' reported story.':' reported stories.'):'';
+      const height=b.measurement?b.meters.toFixed(1)+' m · '+(b.measurement>0?'municipal LiDAR. ':'municipal building-height record. ')+storyText:
+        storyText?'Estimated height '+b.meters.toFixed(1)+' m from '+storyText:'Illustrative height 3.2 m. Height and story count unavailable.';
+      const material=(!photo&&hasRoofPhoto(b))?' Roof imagery from fall 2024.':'';
       const source=b.source==='P'?'Year estimated from a single-improvement parcel. ':'';
-      $('building-source').textContent=source+height+(!photo&&!visible(b)?' This roof is hidden in the selected year.':'');
+      $('building-source').textContent=source+height+material+(!photo&&!visible(b)?' This roof is hidden in the selected year.':'');
       $('coordinates').textContent=positionText((b.box[0]+b.box[2])/2,(b.box[1]+b.box[3])/2);
     }else if(f){
       $('feature-type').textContent=f.type;$('building-name').textContent=f.name;
@@ -438,7 +452,7 @@
   function pick(sx,sy){
     if(state.mode==='photos'&&!state.overlay)return;
     const [x,y]=world(sx,sy),pad=6/camera.z,pitched=pitch()<1;
-    const candidates=[...nearby([x-pad,y-pad,x+pad,y+pad+(pitched?140:0)])].map(i=>buildings[i]);
+    const candidates=[...nearby([x-pad,y-pad,x+pad,y+pad+(pitched?maxRise:0)])].map(i=>buildings[i]);
     if(pitched)candidates.sort((a,b)=>b.box[3]-a.box[3]);
     let best=null,dist=Infinity;
     for(const b of candidates){
@@ -532,6 +546,7 @@
   };
   $('wipe').oninput=e=>setSplit(Number(e.target.value)/100);
   $('overlay').onchange=e=>{state.overlay=e.target.checked;drawSoon();};
+  $('roof-photos').onchange=e=>{state.materials=e.target.checked;update();};
   $('undated').onchange=e=>{state.undated=e.target.checked;undatedChoice=state.undated;historyUndated=state.undated;update();};
   for(const [id,key] of [['left-survey','left'],['right-survey','right']]){
     const sel=$(id);sel.replaceChildren(...surveys.map((s,i)=>new Option(s.label,i)));sel.value=state[key];

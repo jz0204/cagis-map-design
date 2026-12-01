@@ -18,7 +18,8 @@ def bundle(output):
     scripts = re.findall(r'<script src="([^"]+)"', html)
     styles = re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
     fonts = [f.relative_to(ROOT).as_posix() for pattern in ("*.ttf", "*-license.txt") for f in (ROOT / "assets").glob(pattern)]
-    files = ["index.html", *styles, *scripts, *fonts, *photos, *rasters]
+    recent = [f.relative_to(ROOT).as_posix() for f in sorted((ROOT/"buildings/recent").glob("*.webp"))]
+    files = ["index.html", *styles, *scripts, *fonts, *photos, *rasters, *recent]
     for name in files:
         if not (ROOT / name).is_file():
             raise FileNotFoundError(name)
