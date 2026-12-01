@@ -133,7 +133,8 @@ def build(cache, workers):
     campus.save(root/'campus.webp',quality=84)
     manifest = dict(span=TILE, pixels=PIXELS, keys=keys, overview='buildings/recent/overview.webp',
                     campus='buildings/recent/campus.webp', campusBox=CAMPUS, width=width,height=height,
-                    scenes=[key for key,g in scenes if g.intersects(box(*bounds(0,0,width,height)))])
+                    scenes=[key for key,g in scenes if g.intersects(box(*bounds(0,0,width,height)))],
+                    sourceBounds=[[key,*map(round,g.bounds)] for key,g in scenes])
     (ROOT/'city/recent.js').write_text('window.RECENT_IMAGERY='+json.dumps(manifest,separators=(',',':'))+';\n')
     print(len(keys),'tiles;',len(manifest['scenes']),'source scenes',flush=True)
 

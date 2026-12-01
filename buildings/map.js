@@ -7,7 +7,7 @@
     [1939,'Before 1940','#873e4c'],[1969,'1940–69','#a95039'],[1989,'1970–89','#c17c36'],
     [2009,'1990–2009','#6b7640'],[2026,'2010–26','#20696f'],[0,'Undated','#959589']
   ];
-  const state={mode:'buildings',year:2026,future:false,pace:1,tilt:false,materials:true,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:5,split:.5,overlay:false};
+  const state={mode:'buildings',year:2026,future:false,pace:1,tilt:false,materials:true,age:false,annex:false,surface:true,change:true,campusGround:true,feature:null,undated:true,compare:false,preset:'whole',selected:null,left:0,right:surveys.length-1,split:.5,overlay:false};
   const camera={x:0,y:0,z:.03,w:1,h:1,min:.01,max:4.2};
   const grid=new Map(), grouped=new Map(), counts=new Map();
   const pointers=new Map();
@@ -85,8 +85,11 @@
     }
   }
   function setPreset(which) {
-    state.preset=which;
     const box=which==='whole'?cityBox:[campus[1]-2050,campus[2]-1700,campus[1]+2050,campus[2]+1600];
+    fitBox(box,which);
+  }
+  function fitBox(box,which='custom'){
+    state.preset=which;
     const top=camera.w<650?86:36, bottom=camera.w<650?145:150;
     const usable=Math.max(camera.h*.45,camera.h-top-bottom);
     const margin=camera.w<650?28:110;
@@ -242,26 +245,36 @@
     }
     return entry.ready?entry.img:null;
   }
+  const hatch=document.createElement('canvas');hatch.width=hatch.height=14;
+  const hatchContext=hatch.getContext('2d');hatchContext.fillStyle='#e1e3dc';hatchContext.fillRect(0,0,14,14);
+  hatchContext.strokeStyle='#cbd0c6';hatchContext.beginPath();hatchContext.moveTo(0,14);hatchContext.lineTo(14,0);hatchContext.stroke();
+  const noFlight=ctx.createPattern(hatch,'repeat');
   function clipPhoto(index,left,right){
     if(right-left<1)return;
     ctx.save();ctx.beginPath();ctx.rect(left,0,Math.max(0,right-left),camera.h);ctx.clip();
-    const baseImg=imageAt(surveys[index].overview);
+    const survey=surveys[index],area=survey.box||[0,0,d.width,d.height];
+    if(survey.year<1980){ctx.fillStyle=noFlight;ctx.fillRect(left,0,right-left,camera.h);}
+    const baseImg=imageAt(survey.overview);
     ctx.save();toMap();
-    if(baseImg)ctx.drawImage(baseImg,0,0,d.width,d.height);
-    if(camera.z>.095 && window.ATLAS_TILES){
-      const [l,t]=world(left,0),[r,b]=world(right,camera.h);
-      for(const [tx,ty] of window.ATLAS_TILES){
-        const x=tx*3072,y=ty*3072;
-        if(x>r||x+3072<l||y>b||y+3072<t)continue;
-        const url='buildings/tiles/'+index+'-'+tx+'-'+ty+'.webp';
-        const tile=imageAt(window.EMBEDDED_TILES?.[url]||url);
-        if(tile)ctx.drawImage(tile,x,y,3072,3072);
+    if(baseImg)ctx.drawImage(baseImg,...area);
+    const [l,t]=world(left,0),[r,b]=world(right,camera.h);
+    if(camera.z>.095){
+      const [x,y,w,h]=campusPhoto;
+      if(l<x+w&&r>x&&t<y+h&&b>y){
+        const campusImg=imageAt(survey.campus);if(campusImg)ctx.drawImage(campusImg,x,y,w,h);
       }
     }
-    if(camera.z>.095){
-      const [x,y,w,h]=campusPhoto;const vb=viewBox();
-      if(vb[0]<x+w&&vb[2]>x&&vb[1]<y+h&&vb[3]>y){
-        const campusImg=imageAt(surveys[index].campus);if(campusImg)ctx.drawImage(campusImg,x,y,w,h);
+    if(camera.z>(survey.year===2024?.36:.095)&&window.ATLAS_TILES){
+      const span=survey.span;
+      for(const [tx,ty] of (survey.keys||window.ATLAS_TILES)){
+        const x=tx*span,y=ty*span;
+        if(x>r||x+span<l||y>b||y+span<t)continue;
+        const url=survey.tileDir?survey.tileDir+tx+'-'+ty+'.webp':'buildings/tiles/'+survey.legacyId+'-'+tx+'-'+ty+'.webp';
+        const tile=imageAt(url);if(tile)ctx.drawImage(tile,x,y,span,span);
+      }
+      // The six legacy campus chips have finer sampling than their city tiles.
+      if(survey.legacyId!=null&&l<campusPhoto[0]+campusPhoto[2]&&r>campusPhoto[0]&&t<campusPhoto[1]+campusPhoto[3]&&b>campusPhoto[1]){
+        const campusImg=imageAt(survey.campus);if(campusImg)ctx.drawImage(campusImg,...campusPhoto);
       }
     }
     const live=activeDetail.get(index);
@@ -295,26 +308,39 @@
   function scheduleDetail(){
     clearTimeout(detailTimer);const revision=++detailRevision;
     if(state.mode!=='photos')return;
-    if(window.ATLAS_TILES){
-      activeDetail.clear();
-      $('resolution').textContent=camera.z>.095?'Local aerial detail · approximately 1.7 m per pixel inside the city.':'Citywide aerial surveys. Zoom in to examine individual roofs.';
-      return;
+    const indexes=state.compare?[...new Set([state.left,state.right])]:[state.right];
+    const early=indexes.map(i=>surveys[i]).find(s=>s.year<1980);
+    $('flight-area').hidden=!early;
+    const coverage=early?'Hatching marks areas outside the early flight. ':'';
+    const sourceLabels=indexes.map(i=>surveys[i].year===2024?'USDA NAIP · 0.6 m source':
+      surveys[i].year===1940?'Mark Zarfoss / City GIS':surveys[i].legacyId==null?'College Station GIS':'Texas Geographic Information Office');
+    const localNote=coverage+[...new Set(sourceLabels)].join(' / ');
+    const vb=viewBox();
+    if(camera.z<=.16||!$('native-detail').checked||!navigator.onLine||location.protocol==='file:'&&window.ATLAS_TILES){
+      activeDetail.clear();$('resolution').textContent=localNote;return;
     }
-    const vb=viewBox(), inCampus=vb[0]>=campusPhoto[0]&&vb[1]>=campusPhoto[1]&&vb[2]<=campusPhoto[0]+campusPhoto[2]&&vb[3]<=campusPhoto[1]+campusPhoto[3];
-    if(camera.z<=.105){activeDetail.clear();$('resolution').textContent='Citywide aerial surveys. Zoom in to examine individual roofs.';return;}
-    $('resolution').textContent=inCampus?'Embedded campus detail · fetching survey imagery…':'Citywide overview · fetching detailed survey imagery…';
+    $('resolution').textContent=coverage+'Retrieving source imagery…';
     detailTimer=setTimeout(async()=>{
       const box=vb.map(Math.round), width=Math.min(1500,Math.round(camera.w*1.3));
       const height=Math.round(width*(box[3]-box[1])/(box[2]-box[0]));
-      const indexes=state.compare?[...new Set([state.left,state.right])]:[state.right];
       const results=await Promise.all(indexes.map(async i=>{
         const key=detailKey(i,box,width,height);
         let item=detailCache.get(key);
         if(!item){
-          const img=new Image();img.referrerPolicy='no-referrer';
+          const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';
           const globalBox=[d.origin[0]+box[0],d.origin[1]-box[3],d.origin[0]+box[2],d.origin[1]-box[1]];
           const q=new URLSearchParams({bbox:globalBox.join(','),bboxSR:3857,imageSR:3857,size:width+','+height,format:'jpg',f:'image',adjustAspectRatio:'false'});
-          img.src=surveys[i].service+'/exportImage?'+q;
+          const survey=surveys[i];
+          if(survey.year===2024){
+            if(window.ATLAS_TILES)return true;
+            const scene=window.RECENT_IMAGERY.sourceBounds.find(([,l,b,r,t])=>l<=globalBox[0]&&b<=globalBox[1]&&r>=globalBox[2]&&t>=globalBox[3]);
+            if(!scene)return false;
+            const params=new URLSearchParams({collection:'naip',item:scene[0],assets:'image',coord_crs:'EPSG:3857',dst_crs:'EPSG:3857',reproject:'bilinear'});
+            for(const band of [1,2,3])params.append('bidx',band);
+            img.src='https://planetarycomputer.microsoft.com/api/data/v1/item/bbox/'+globalBox.join(',')+'/'+width+'x'+height+'.webp?'+params;
+          }else if(survey.legacyId==null){
+            q.set('format','png32');q.set('transparent','true');img.src=survey.service+'/export?'+q;
+          }else img.src=survey.service+'/exportImage?'+q;
           try{await img.decode();if(img.width!==width||img.height!==height)return false;}catch{return false;}
           item={img,box};detailCache.set(key,item);
           if(detailCache.size>14)detailCache.delete(detailCache.keys().next().value);
@@ -323,14 +349,16 @@
         return true;
       }));
       if(revision!==detailRevision)return;
-      const all=results.every(Boolean),some=results.some(Boolean);
-      $('resolution').textContent=all?'Detailed survey imagery loaded for this view.':(some?'One survey loaded in detail. ':'')+(inCampus?'Embedded campus imagery available at this location.':'Using the embedded overview where detailed imagery is unavailable.');
+      const all=results.every(Boolean);
+      $('resolution').textContent=all?coverage+'Source detail · '+[...new Set(sourceLabels)].join(' / '):localNote+' · Available local detail shown.';
       drawSoon();
     },320);
   }
 
   let historyYear=2026, scenarioYear=2035, historyUndated=true, undatedChoice=null;
-  const flightYears=[1982,1995,2004,2012,2018,2022];
+  const flightYears=surveys.map(s=>s.year);
+  $('survey-time').max=surveys.length-1;
+  $('native-detail').checked=!window.ATLAS_TILES;
   function positionText(x,y){
     const latitude=Math.atan(Math.sinh((d.origin[1]-y)/6378137))*180/Math.PI;
     const longitude=(d.origin[0]+x)/6378137*180/Math.PI;
@@ -535,14 +563,28 @@
     const b=state.selected;if(!b&&!state.feature)return;
     const dates=flightYears;
     let left=0,right=dates.length-1;
-    if(b?.year>dates[0]&&b.year<dates.at(-1)){
-      left=dates.findLastIndex(y=>y<b.year);right=dates.findIndex(y=>y>b.year);
-    }else if(b?.year>dates.at(-1))left=dates.length-2;
+    if(b?.year){
+      right=dates.findIndex(y=>y>=b.year);if(right<0)right=dates.length-1;
+      right=Math.max(1,right);left=right-1;
+    }
     surveyPair(left,right);setMode('photos');if(b)focusBuilding(b);
   };
   $('kyle').onclick=()=>{
     const building=names.get('kyle field');if(!building)return;
-    toggleLayers(false);surveyPair(3,4);select(building,true);setMode('photos');
+    toggleLayers(false);surveyPair(flightYears.indexOf(2012),flightYears.indexOf(2018));select(building,true);setMode('photos');
+  };
+  $('campus-flights').onclick=()=>{
+    toggleLayers(false);select(null,false);surveyPair(flightYears.indexOf(1940),flightYears.indexOf(2025));setMode('photos');setPreset('campus');
+  };
+  $('south-flights').onclick=()=>{
+    const place=landmarkPlaces.find(p=>p.name==='Wellborn');
+    toggleLayers(false);select(null,false);surveyPair(flightYears.indexOf(2004),flightYears.indexOf(2025));setMode('photos');
+    fitBox([place.x-2300,place.y-2100,place.x+2300,place.y+2100]);
+  };
+  $('native-detail').onchange=()=>{activeDetail.clear();scheduleDetail();drawSoon();};
+  $('flight-area').onclick=()=>{
+    const s=(state.compare?[surveys[state.left],surveys[state.right]]:[surveys[state.right]]).find(record=>record.year<1980);
+    if(s){const [x,y,w,h]=s.box;fitBox([x,y,x+w,y+h]);}
   };
   $('wipe').oninput=e=>setSplit(Number(e.target.value)/100);
   $('overlay').onchange=e=>{state.overlay=e.target.checked;drawSoon();};
@@ -550,7 +592,7 @@
   $('undated').onchange=e=>{state.undated=e.target.checked;undatedChoice=state.undated;historyUndated=state.undated;update();};
   for(const [id,key] of [['left-survey','left'],['right-survey','right']]){
     const sel=$(id);sel.replaceChildren(...surveys.map((s,i)=>new Option(s.label,i)));sel.value=state[key];
-    sel.onchange=()=>{stop();state[key]=Number(sel.value);activeDetail.clear();scheduleDetail();drawSoon();};
+    sel.onchange=()=>{stop();state[key]=Number(sel.value);activeDetail.clear();update();scheduleDetail();drawSoon();};
   }
   function showSurvey(i){
     state.right=i;$('right-survey').value=i;
